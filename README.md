@@ -1,2 +1,35 @@
 # Inception-of-Context
-A 100% local, AI-Native Engineering engine built with Python, FastAPI, ChromaDB, BM25, and Ollama (~3B models). Features an AST-based logical code indexer, a real-time incremental filesystem watcher, a RAG Q&amp;A architect API, and an autonomous, self-correcting JSON patch-apply-validate-rollback loop.
+
+Repository scaffold:
+
+```text
+repository-root/
+├── p1/                  # Indexer, AST chunker, and incremental watcher
+├── p2/                  # FastAPI orchestrator, BM25 re-ranker, and RAG /ask endpoints
+├── p3/                  # JSON patch generator, sanity checks, atomic apply, and rollback loop
+├── target_app/          # Minimal demo codebase to test your indexer and patch loop
+├── docker-compose.yml   # Stack definition used by Makefile targets
+├── Makefile             # Exposes `make up`, `make down`, etc. (backed by docker-compose)
+└── .gitignore           # Ignores local index/model artifacts and temp files
+```
+
+## Start the stack
+
+From repository root:
+
+```bash
+make up
+```
+
+Stop and clean up:
+
+```bash
+make down
+```
+
+Useful helpers:
+
+```bash
+make ps
+make logs
+```

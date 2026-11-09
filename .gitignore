@@ -218,3 +218,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Inception-of-Context local artifacts
+.chroma/
+*.ioc.tmp
+model-weights/
+models/
+*.gguf
