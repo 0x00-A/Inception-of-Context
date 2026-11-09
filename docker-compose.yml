@@ -1,0 +1,7 @@
+services:
+  target-app:
+    image: python:3.12-slim
+    working_dir: /workspace
+    volumes:
+      - ./target_app:/workspace
+    command: ["python", "-c", "from app import hello; print(hello())"]
