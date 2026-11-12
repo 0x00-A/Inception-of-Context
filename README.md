@@ -97,7 +97,7 @@ python -m p1.watcher target_app --db .chroma
 | `p2/dashboard.html` | The Docker dashboard for Overview, Ask & Retrieve, and Patch Loop. |
 | `p3/loop.py` | JSON patch checks, temporary staging, validation, retry, and exact rollback. |
 
-`p2/dashboard.html` is the project's only dashboard. `p1/Dockerfile` packages
+`p2/dashboard.html` is the project's only dashboard. `Dockerfile` packages
 one API process, plain HTML, and the local Ollama integration—no frontend
 framework, ORM, or RAG framework.
 

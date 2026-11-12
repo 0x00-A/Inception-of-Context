@@ -1,8 +1,8 @@
 **
 !requirements.txt
+!Dockerfile
 !p1/
 !p1/*.py
-!p1/Dockerfile
 !p2/
 !p2/*.py
 !p2/dashboard.html
