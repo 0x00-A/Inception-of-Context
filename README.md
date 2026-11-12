@@ -92,14 +92,14 @@ python -m p1.watcher target_app --db .chroma
 | --- | --- |
 | `p1/chunker.py` | AST functions, async functions, classes and methods; decorators, source ranges, module code/comments. |
 | `p1/index.py` | Local embeddings, persistent ChromaDB, SHA-256 comparison, metadata-only updates, stale-chunk deletion. |
-| `p1/watcher.py` | PollingObserver, create/edit/move/delete handling, and a standard-library HTTP server. |
+| `p1/watcher.py` | PollingObserver plus create/edit/move/delete handling. |
 | `p2/server.py` | FastAPI retrieval, local Q&A, live events, and the Patch Loop endpoint. |
 | `p2/dashboard.html` | The Docker dashboard for Overview, Ask & Retrieve, and Patch Loop. |
 | `p3/loop.py` | JSON patch checks, temporary staging, validation, retry, and exact rollback. |
 
-`p1/overview.html` is the standalone Part 1 dashboard; Docker serves
-`p2/dashboard.html`. `p1/Dockerfile` packages one API process, plain HTML, and
-the local Ollama integration—no frontend framework, ORM, or RAG framework.
+`p2/dashboard.html` is the project's only dashboard. `p1/Dockerfile` packages
+one API process, plain HTML, and the local Ollama integration—no frontend
+framework, ORM, or RAG framework.
 
 ## How synchronization works
 

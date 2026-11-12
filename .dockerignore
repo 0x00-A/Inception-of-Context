@@ -2,7 +2,6 @@
 !requirements.txt
 !p1/
 !p1/*.py
-!p1/overview.html
 !p1/Dockerfile
 !p2/
 !p2/*.py

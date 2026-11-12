@@ -64,7 +64,7 @@ chunks cannot reliably prove that a name is missing or list a whole file.
 | --- | --- |
 | `p1/chunker.py` | Extracts source blocks and symbol metadata. |
 | `p1/index.py` | Owns the embedding function, Chroma client, collection, lock and activity history. |
-| `p1/watcher.py` | Supplies the `Changes` event handler used by Part 2. Its standalone Part 1 server still works. |
+| `p1/watcher.py` | Supplies the `Changes` event handler used by Part 2 and can watch Part 1 alone from the command line. |
 | `p2/server.py` | Starts the shared indexer/watcher and defines all API/retrieval/answering logic. |
 | `p2/dashboard.html` | Plain HTML, CSS and JavaScript for the two dashboard views. |
 | `requirements.txt` | Shared indexer, API, and dashboard dependencies. |

@@ -1,20 +1,16 @@
 """Real Chroma/watchdog checks without downloading an embedding model."""
-import json
 from pathlib import Path
 import tempfile
-import threading
 import time
 import unittest
 from unittest.mock import patch
-from urllib.request import urlopen
 
 from chromadb.api.types import EmbeddingFunction
-from http.server import ThreadingHTTPServer
 from watchdog.observers.polling import PollingObserver
 
 from p1.chunker import chunk_file
 from p1.index import Indexer
-from p1.watcher import Changes, dashboard
+from p1.watcher import Changes
 
 
 class TestEmbedding(EmbeddingFunction):
@@ -145,7 +141,7 @@ class IndexTests(unittest.TestCase):
             self.assertEqual(after["embeddings"].tolist(), before["embeddings"].tolist())
         self.assertEqual(self.embedder.calls, [])
 
-    def test_polling_create_edit_move_delete_and_dashboard(self):
+    def test_polling_create_edit_move_and_delete(self):
         observer = PollingObserver(timeout=0.1)
         observer.schedule(Changes(self.indexer), str(self.target), recursive=True)
         observer.start()
@@ -168,21 +164,7 @@ class IndexTests(unittest.TestCase):
         path.parent.rename(renamed)
         wait_for(lambda: not self.rows("folder/a.py")["ids"] and bool(self.rows("renamed/a.py")["ids"]))
 
-        server = ThreadingHTTPServer(("127.0.0.1", 0), dashboard(self.indexer))
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            url = f"http://127.0.0.1:{server.server_port}"
-            with urlopen(url + "/status") as response:
-                status = json.load(response)
-            self.assertEqual(status["files"], {"renamed/a.py": 1})
-            self.assertTrue(status["events"])
-            with urlopen(url) as response:
-                self.assertIn(b"Live activity", response.read())
-        finally:
-            server.shutdown()
-            server.server_close()
-            thread.join()
+        self.assertTrue(self.indexer.events)
 
         (renamed / "a.py").unlink()
         renamed.rmdir()
