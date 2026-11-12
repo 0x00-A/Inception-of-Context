@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IoC · Overview</title>
+<style>
+  body { font: 16px system-ui, sans-serif; margin: 40px auto; padding: 0 24px;
+         max-width: 900px; background: #f5f7fa; color: #172b3a; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  h1 { margin-bottom: 8px; } h2 { font-size: 19px; }
+  section { background: white; border: 1px solid #dbe2e8; border-radius: 8px;
+            margin: 20px 0; padding: 20px; overflow-wrap: anywhere; }
+  dt { color: #506575; margin-top: 12px; } dd { margin: 4px 0; }
+  table { width: 100%; border-collapse: collapse; text-align: left; }
+  th, td { padding: 10px 0; border-bottom: 1px solid #edf0f3; }
+  th:last-child, td:last-child { text-align: right; }
+  pre { white-space: pre-wrap; font-size: 13px; line-height: 1.7; }
+  #connection { color: #486573; }
+</style>
+<header><div><h1>IoC / Overview</h1><p>Your local code index</p></div><span id="connection">Connecting…</span></header>
+<section aria-label="Index status"><strong id="count">—</strong> indexed chunks
+  <dl><dt>Target</dt><dd id="target">—</dd><dt>Embedding model</dt><dd id="embedding">—</dd>
+  <dt>LLM model</dt><dd id="llm">—</dd></dl>
+</section>
+<section><h2>Indexed files</h2><table><thead><tr><th>File</th><th>Chunks</th></tr></thead><tbody id="files"></tbody></table></section>
+<section><h2>Live activity</h2><pre id="events">Waiting for activity…</pre></section>
+<script>
+  const set = (id, text) => document.getElementById(id).textContent = text;
+  async function refresh() {
+    try {
+      const response = await fetch('/status');
+      if (!response.ok) throw new Error(response.status);
+      const data = await response.json();
+      set('count', data.chunks); set('target', data.target);
+      set('embedding', data.embedding_model); set('llm', data.llm_model);
+      const rows = Object.entries(data.files).sort().map(([file, count]) => {
+        const row = document.createElement('tr');
+        for (const value of [file, count]) {
+          const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
+        }
+        return row;
+      });
+      document.getElementById('files').replaceChildren(...rows);
+      set('events', data.events.join('\n') || 'No changes yet.');
+      set('connection', 'Live · updates every second');
+    } catch { set('connection', 'Disconnected · retrying…'); }
+    setTimeout(refresh, 1000);
+  }
+  refresh();
+</script>
+</html>

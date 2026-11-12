@@ -221,6 +221,7 @@ __marimo__/
 
 # Inception-of-Context local artifacts
 .chroma/
+.ioc-chroma/
 *.ioc.tmp
 model-weights/
 models/

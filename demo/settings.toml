@@ -1,3 +1,0 @@
-[auth]
-max_attempts = 3
-session_seconds = 3600
