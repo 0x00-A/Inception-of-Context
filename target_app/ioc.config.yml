@@ -1,0 +1,2 @@
+validation:
+  command: "python -m py_compile {files}"

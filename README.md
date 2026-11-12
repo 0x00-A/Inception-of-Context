@@ -2,8 +2,8 @@
 
 Part 1 indexes a small Python project locally and keeps ChromaDB synchronized.
 Part 2 adds retrieval, local Q&A, and an Ask & Retrieve dashboard.
-Part 3 is not implemented yet. See [the Part 2 walkthrough](p2/WALKTHROUGH.md)
-for setup, examples, and a step-by-step explanation of the code.
+Part 3 adds a small JSON Patch Loop that generates, checks, validates, retries,
+and rolls back local changes. See [the Part 3 walkthrough](p3/WALKTHROUGH.md).
 
 ## Run with Docker
 
@@ -11,6 +11,8 @@ Start Docker, then run from this repository:
 
 ```bash
 make up
+# Restart containers without deleting the local Chroma or Ollama model data.
+make fresh
 # Or, without Make:
 docker compose up -d --build
 # First run only: download the local language model.
@@ -24,12 +26,15 @@ The Overview refreshes every second. Edit files in `target_app/` to see updates.
 
 The first image build downloads dependencies and `all-MiniLM-L6-v2`.
 The image contains the model; runtime uses `HF_HUB_OFFLINE=1`.
-Embeddings and the database stay local. The target is mounted read-only;
-Chroma persists in ignored `.chroma/`, outside the watched target.
+Embeddings and the database stay local. The target is writable only because the
+Part 3 Patch Loop edits it; Chroma persists in ignored `.chroma/`, outside the
+watched target.
 
 ```bash
 make logs   # Or: docker compose logs -f indexer
 make down   # Stop containers; preserve the database
+make test   # Run all unit/API tests in the indexer image
+make smoke  # Run the tiny target_app program once
 ```
 
 ## Run Python directly
@@ -50,7 +55,6 @@ python -m p1.index target_app --db .chroma
 # Part 1 only (Ctrl+C to stop):
 python -m p1.watcher target_app --db .chroma
 # Part 2 instead (also starts the indexer and watcher; requires local Ollama):
-python -m pip install -r p2/requirements.txt
 python -m p2.server target_app --db .chroma
 ```
 
@@ -80,6 +84,7 @@ python -m p1.watcher target_app --db .chroma
 | `p1/chunker.py` | AST functions, async functions, classes and methods; decorators, source ranges, module code/comments. |
 | `p1/index.py` | Local embeddings, persistent ChromaDB, SHA-256 comparison, metadata-only updates, stale-chunk deletion. |
 | `p1/watcher.py` | PollingObserver, create/edit/move/delete handling, and a standard-library HTTP server. |
+| `p3/loop.py` | JSON patch checks, temporary staging, validation, retry, and exact rollback. |
 
 `p1/overview.html` is the dashboard; `p1/Dockerfile` packages the runtime.
 No frontend framework, LLM, or separate API service is needed here.
@@ -115,7 +120,7 @@ Deliberate simplifications for a small Python demo:
 ## Verify indexing and the API
 
 ```bash
-python -m pip install -r p2/requirements.txt
+python -m pip install -r requirements.txt
 python -m unittest discover -s tests -v
 ```
 
@@ -123,8 +128,9 @@ Tests use real ChromaDB/watchdog with a deterministic test embedder (no download
 They check chunk boundaries, unchanged embedding reuse, metadata-only moves,
 deletions, renames, restart reconciliation, ignore rules, and dashboard responses.
 Part 2 tests additionally check API validation, pagination, retrieval, symbol
-answers, and unavailable-model errors. LLM responses are mocked in those tests;
-use the dashboard to check real local model answers.
+answers, unavailable-model errors, and the Patch endpoint. Part 3 tests check
+hard refusals, retry, validation, and rollback. LLM responses are mocked in
+those tests; use the dashboard to check real local model answers.
 
 For a real-model check, run the indexer/watcher above and:
 

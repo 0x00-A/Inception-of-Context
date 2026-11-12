@@ -29,7 +29,7 @@
   summary { cursor: pointer; overflow-wrap: anywhere; }
 </style>
 <header><div><h1>IoC / Code assistant</h1><p>Search and understand your local project</p></div><span id="connection">Connecting…</span></header>
-<nav aria-label="Views"><button id="overview-tab" aria-selected="true">Overview</button><button id="ask-tab" aria-selected="false">Ask &amp; Retrieve</button></nav>
+<nav aria-label="Views"><button id="overview-tab" aria-selected="true">Overview</button><button id="ask-tab" aria-selected="false">Ask &amp; Retrieve</button><button id="patch-tab" aria-selected="false">Patch Loop</button></nav>
 <div id="overview-panel">
 <section aria-label="Index status"><strong id="count">—</strong> indexed chunks
   <dl><dt>Target</dt><dd id="target">—</dd><dt>Embedding model</dt><dd id="embedding">—</dd>
@@ -52,11 +52,26 @@
   <section id="answer-panel" hidden><h2>Answer</h2><div id="answer"></div></section>
   <section><h2>Source chunks</h2><p>Retrieval scores rank matches; they are not confidence percentages.</p><div id="results">Submit a question to see code and source locations.</div></section>
 </div>
+<div id="patch-panel" hidden>
+  <section><h2>Patch Loop</h2>
+    <form id="patch-form">
+      <label for="patch-intent">Change to make</label>
+      <textarea id="patch-intent" rows="3" required maxlength="2000" placeholder="Add a small health function to app.py"></textarea>
+      <label for="patch-path">Target file (optional)</label>
+      <input id="patch-path" maxlength="400" placeholder="app.py">
+      <label for="patch-k">Related chunks (k)</label> <input id="patch-k" type="number" value="3" min="1" max="10" required>
+      <button type="submit">Generate, check, and validate</button>
+    </form>
+    <p id="patch-state" role="status" aria-live="polite"></p>
+  </section>
+  <section><h2>Attempt history</h2><pre id="patch-history">No patch has run yet.</pre></section>
+  <section><h2>Final result</h2><pre id="patch-result">A successful patch is shown here as JSON.</pre></section>
+</div>
 <script>
   const set = (id, text) => document.getElementById(id).textContent = text;
-  for (const view of ['overview', 'ask']) {
+  for (const view of ['overview', 'ask', 'patch']) {
     document.getElementById(view + '-tab').onclick = () => {
-      for (const name of ['overview', 'ask']) {
+      for (const name of ['overview', 'ask', 'patch']) {
         document.getElementById(name + '-panel').hidden = name !== view;
         document.getElementById(name + '-tab').setAttribute('aria-selected', String(name === view));
       }
@@ -97,6 +112,27 @@
       set('result-state', data.mode === 'index' ? 'Answered from indexed symbols (no LLM needed).' : 'Done.');
     } catch (error) { set('result-state', error.message); }
     finally { buttons.forEach(button => button.disabled = false); }
+  };
+  document.getElementById('patch-form').onsubmit = async event => {
+    event.preventDefault();
+    const button = event.target.querySelector('button');
+    button.disabled = true;
+    set('patch-state', 'Running up to three local attempts…');
+    set('patch-history', 'Waiting for the patch loop…');
+    try {
+      const path = document.getElementById('patch-path').value.trim();
+      const body = {intent: document.getElementById('patch-intent').value,
+        k: Number(document.getElementById('patch-k').value)};
+      if (path) body.path = path;
+      const response = await fetch('/patch', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+      const data = await response.json();
+      if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Patch loop failed.');
+      set('patch-state', data.status === 'success' ? 'Validated and kept.' : 'Not validated; the project was restored.');
+      set('patch-history', JSON.stringify(data.attempts, null, 2));
+      set('patch-result', JSON.stringify(data.patch || data, null, 2));
+      if (data.status === 'success') refresh();
+    } catch (error) { set('patch-state', error.message); }
+    finally { button.disabled = false; }
   };
   const activity = new EventSource('/events');
   activity.onmessage = event => set('events', JSON.parse(event.data).join('\n') || 'No changes yet.');

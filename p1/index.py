@@ -44,7 +44,7 @@ class Indexer:
             relative = path.absolute().relative_to(self.target)
         except ValueError:
             return None
-        if any(p.startswith(".") or p in SKIP for p in relative.parts):
+        if relative.name.endswith(".ioc.tmp") or any(p.startswith(".") or p in SKIP for p in relative.parts):
             return None
         if any(p.is_symlink() for p in [path, *path.parents]):
             return None

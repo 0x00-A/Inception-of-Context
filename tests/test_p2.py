@@ -36,6 +36,7 @@ class APITests(unittest.TestCase):
         self.assertGreaterEqual(result[0]['similarity'], result[1]['similarity'])
         for body in [{'question': '   '}, {'question': 'hello', 'k': 0}, {'question': 'x', 'k': 11}]:
             self.assertEqual(self.client.post('/ask', json=body).status_code, 422)
+        self.assertIn('Patch Loop', self.client.get('/').text)
 
     def test_symbol_answers_never_call_llm_and_ignore_k(self):
         with patch('p2.server.generate', side_effect=AssertionError('LLM must not run')):
@@ -68,3 +69,16 @@ class APITests(unittest.TestCase):
             self.assertIn('Retrieved sources:', result['answer'])
             source = result['chunks'][0]
             self.assertIn(f"{source['file_path']}:{source['start_line']}-{source['end_line']}", result['answer'])
+
+    def test_patch_endpoint_updates_only_after_validation(self):
+        response = json.dumps({"summary": "Update greeting", "files": [{
+            "path": "app.py", "op": "modify",
+            "content": "def hello():\n    return 'patched'\n"}]})
+        with patch('p2.server.generate_patch', return_value=response):
+            result = self.client.post('/patch', json={"intent": "change hello", "path": "app.py"})
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json()['status'], 'success')
+        self.assertIn('patched', (self.target / 'app.py').read_text(encoding='utf-8'))
+        self.assertIn('patched', self.rows('app.py')['documents'][0])
+        self.assertEqual(self.client.post('/patch', json={
+            'intent': 'escape', 'path': '../outside.py'}).status_code, 400)

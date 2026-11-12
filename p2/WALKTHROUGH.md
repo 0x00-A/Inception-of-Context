@@ -1,7 +1,8 @@
 # Part 2 walkthrough
 
 Part 1 turns files into an index. Part 2 lets a person search that index and ask
-questions about the code. It does not edit the target project; that belongs to Part 3.
+questions about the code. Part 3 extends this same API with a safe Patch Loop;
+see [the Part 3 walkthrough](../p3/WALKTHROUGH.md) for editing and rollback.
 
 ## 1. Start everything
 
@@ -66,7 +67,7 @@ chunks cannot reliably prove that a name is missing or list a whole file.
 | `p1/watcher.py` | Supplies the `Changes` event handler used by Part 2. Its standalone Part 1 server still works. |
 | `p2/server.py` | Starts the shared indexer/watcher and defines all API/retrieval/answering logic. |
 | `p2/dashboard.html` | Plain HTML, CSS and JavaScript for the two dashboard views. |
-| `p2/requirements.txt` | Small API dependencies, installed after the Part 1 Docker model layer. |
+| `requirements.txt` | Shared indexer, API, and dashboard dependencies. |
 
 There is one API process and one Chroma client. Do not run `p1.watcher` alongside
 `p2.server` against the same database, and do not add multiple Uvicorn workers.
@@ -157,6 +158,7 @@ joined. Tests can supply a small existing indexer and disable watching.
 | `GET /chunks?offset=0&limit=20` | Paginated chunks and total count. |
 | `POST /context` | Ranked top-k retrieval results. |
 | `POST /ask` | Answer, source chunks, and `mode` (`index` or `llm`). |
+| `POST /patch` | Generate, safety-check, validate, and either keep or roll back a JSON patch. |
 | `GET /events` | Server-Sent Events containing recent activity snapshots. |
 
 `/file` reads indexed chunks, not arbitrary disk paths. `/events` sends an updated
@@ -195,7 +197,7 @@ and continue working offline.
 Inside your activated Python environment:
 
 ```bash
-python -m pip install -r requirements.txt -r p2/requirements.txt
+python -m pip install -r requirements.txt
 python -m unittest discover -s tests -v
 ```
 
@@ -216,7 +218,6 @@ and ask again. No server restart should be needed.
 
 - BM25 reranking: suggested by the subject, not required for this baseline.
 - A frontend framework, ORM, RAG framework, and separate Chroma server.
-- Code generation or patch application: Part 3 work.
 - Large-project optimizations and guaranteed truthfulness for general LLM prose.
 
 References: [Ollama chat API](https://docs.ollama.com/api/chat) and

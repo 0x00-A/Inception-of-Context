@@ -115,6 +115,7 @@ class IndexTests(unittest.TestCase):
             self.write(f"{directory}/skip.py", "def ignored(): return 1\n")
         self.write("README.md", "# Example\n")
         self.write("settings.toml", "count = 3\n")
+        self.write("patch.py.ioc.tmp", "def temporary(): return 1\n")
         path = self.write("binary.py", "def real(): return 1\n")
         self.indexer.sync_tree()
         self.assertEqual(self.indexer.collection.count(), 3)

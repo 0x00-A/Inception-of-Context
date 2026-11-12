@@ -7,4 +7,5 @@
 !p2/
 !p2/*.py
 !p2/dashboard.html
-!p2/requirements.txt
+!p3/
+!p3/*.py
