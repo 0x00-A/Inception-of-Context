@@ -11,10 +11,10 @@ Start Docker, then run from this repository:
 
 ```bash
 make up
-# Restart containers without deleting the local Chroma or Ollama model data.
+# Or restart containers without deleting local Chroma or Ollama model data:
 make fresh
 # Or, without Make:
-docker compose up -d --build
+docker compose up -d --build indexer
 # First run only: download the local language model.
 docker compose exec ollama ollama pull qwen2.5:3b
 ```
@@ -22,7 +22,9 @@ docker compose exec ollama ollama pull qwen2.5:3b
 Open **http://localhost:8000** for total chunks, target path, embedding model,
 configured LLM, per-file counts, and live activity. The Ask & Retrieve tab searches
 the index or asks the local model to explain retrieved code.
-The Overview refreshes every second. Edit files in `target_app/` to see updates.
+The Patch Loop tab generates a small JSON patch, validates it, and restores the
+target if validation never succeeds. The Overview refreshes every second. Edit
+files in `target_app/` to see updates.
 
 The first image build downloads dependencies and `all-MiniLM-L6-v2`.
 The image contains the model; runtime uses `HF_HUB_OFFLINE=1`.
@@ -36,6 +38,10 @@ make down   # Stop containers; preserve the database
 make test   # Run all unit/API tests in the indexer image
 make smoke  # Run the tiny target_app program once
 ```
+
+For Part 3, select **Patch Loop**, enter an intent, and optionally name a target
+such as `app.py`. The target's [validation command](target_app/ioc.config.yml)
+runs before a generated patch is kept.
 
 ## Run Python directly
 
@@ -58,6 +64,9 @@ python -m p1.watcher target_app --db .chroma
 python -m p2.server target_app --db .chroma
 ```
 
+Part 3 uses that same Part 2 server and dashboard. Open the Patch Loop tab after
+startup; `target_app/ioc.config.yml` supplies its validation command.
+
 Use `--port 8001` if port 8000 is busy. `--db` must be outside the target;
 use a separate database for each target project.
 The same project's database can be reused from Python and Docker: chunk paths
@@ -77,17 +86,20 @@ $env:HF_HUB_OFFLINE = '1'
 python -m p1.watcher target_app --db .chroma
 ```
 
-## The three core scripts
+## Key project files
 
 | File | Responsibility |
 | --- | --- |
 | `p1/chunker.py` | AST functions, async functions, classes and methods; decorators, source ranges, module code/comments. |
 | `p1/index.py` | Local embeddings, persistent ChromaDB, SHA-256 comparison, metadata-only updates, stale-chunk deletion. |
 | `p1/watcher.py` | PollingObserver, create/edit/move/delete handling, and a standard-library HTTP server. |
+| `p2/server.py` | FastAPI retrieval, local Q&A, live events, and the Patch Loop endpoint. |
+| `p2/dashboard.html` | The Docker dashboard for Overview, Ask & Retrieve, and Patch Loop. |
 | `p3/loop.py` | JSON patch checks, temporary staging, validation, retry, and exact rollback. |
 
-`p1/overview.html` is the dashboard; `p1/Dockerfile` packages the runtime.
-No frontend framework, LLM, or separate API service is needed here.
+`p1/overview.html` is the standalone Part 1 dashboard; Docker serves
+`p2/dashboard.html`. `p1/Dockerfile` packages one API process, plain HTML, and
+the local Ollama integration—no frontend framework, ORM, or RAG framework.
 
 ## How synchronization works
 
