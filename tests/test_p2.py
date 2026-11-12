@@ -1,0 +1,70 @@
+"""Exercise Part 2 against real Chroma, with a small test embedder."""
+from unittest.mock import patch
+from urllib.error import URLError
+import unittest
+import io
+import json
+from fastapi.testclient import TestClient
+
+import test_p1
+from p2.server import create_app
+
+
+class APITests(unittest.TestCase):
+    write = test_p1.IndexTests.write
+    rows = test_p1.IndexTests.rows
+
+    def setUp(self):
+        test_p1.IndexTests.setUp(self)
+        self.write("app.py", "def hello():\n    return 'hello'\n")
+        self.write("users.py", "class Users:\n    def add(self, name):\n        return name\n    def remove(self, name):\n        return name\n")
+        self.client = TestClient(create_app(self.target, self.base / 'db', self.indexer, watch=False))
+        self.client.__enter__()
+        self.addCleanup(self.client.__exit__, None, None, None)
+
+    def test_browsing_retrieval_and_validation(self):
+        status = self.client.get('/status').json()
+        self.assertEqual(status['chunks'], 4)
+        self.assertEqual(len(self.client.get('/files').json()), 2)
+        self.assertEqual(len(self.client.get('/file', params={'path': 'users.py'}).json()['chunks']), 3)
+        self.assertEqual(self.client.get('/file', params={'path': '../missing.py'}).status_code, 404)
+        page = self.client.get('/chunks?offset=1&limit=2').json()
+        self.assertEqual(page['total'], 4)
+        self.assertEqual(len(page['items']), 2)
+        result = self.client.post('/context', json={'question': 'hello', 'k': 2}).json()['chunks']
+        self.assertEqual(len(result), 2)
+        self.assertGreaterEqual(result[0]['similarity'], result[1]['similarity'])
+        for body in [{'question': '   '}, {'question': 'hello', 'k': 0}, {'question': 'x', 'k': 11}]:
+            self.assertEqual(self.client.post('/ask', json=body).status_code, 422)
+
+    def test_symbol_answers_never_call_llm_and_ignore_k(self):
+        with patch('p2.server.generate', side_effect=AssertionError('LLM must not run')):
+            for question, expected in [
+                ('Is there a function called hello?', 'Yes.'),
+                ('Does missing_function exist?', 'No indexed definition'),
+                ('Is there a method named add in users.py?', 'Users.add'),
+                ('What functions exist in users.py?', 'Users.remove')]:
+                result = self.client.post('/ask', json={'question': question, 'k': 1}).json()
+                self.assertEqual(result['mode'], 'index')
+                self.assertIn(expected, result['answer'])
+            self.write('app.py', '')
+            self.indexer.sync_file(self.target / 'app.py')
+            result = self.client.post('/ask', json={'question': 'Does hello exist?'}).json()
+            self.assertIn('No indexed definition', result['answer'])
+
+    def test_rag_and_unavailable_model(self):
+        with patch('p2.server.generate', return_value='The function returns hello (app.py:1-2).') as generate:
+            result = self.client.post('/ask', json={'question': 'How does greeting work?', 'k': 2}).json()
+            self.assertEqual(result['mode'], 'llm')
+            self.assertEqual(len(generate.call_args.args[1]), 2)
+            self.assertTrue(result['chunks'])
+            general = self.client.post('/ask', json={'question': 'Is there protection against duplicate names?'}).json()
+            self.assertEqual(general['mode'], 'llm')
+        with patch('p2.server.urlopen', side_effect=URLError('offline')):
+            self.assertEqual(self.client.post('/ask', json={'question': 'Explain greeting'}).status_code, 503)
+        response = io.BytesIO(json.dumps({'message': {'content': 'The greeting returns a string.'}}).encode())
+        with patch('p2.server.urlopen', return_value=response):
+            result = self.client.post('/ask', json={'question': 'Explain greeting'}).json()
+            self.assertIn('Retrieved sources:', result['answer'])
+            source = result['chunks'][0]
+            self.assertIn(f"{source['file_path']}:{source['start_line']}-{source['end_line']}", result['answer'])
