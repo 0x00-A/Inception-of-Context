@@ -229,6 +229,14 @@ def prompt_for(intent: str, target: str, source: str, context: str, feedback: st
 The allowed operations are create, modify, and delete. Paths must be relative.
 Do not include retrieval labels such as --- File: in generated file content.
 
+IMPORTANT RULES FOR FILE CONTENT:
+- The "content" field must contain raw source code only.
+- Never wrap source code in Markdown fences such as ```python or ```.
+- Do not include explanations, comments outside the code, or formatting markers.
+- The content must be valid code that can be written directly to the target file.
+- Return the complete updated file, preserving existing functionality.
+- Ensure the final response is valid JSON with properly escaped newlines and quotes.
+
 USER INTENT:
 {intent}
 
