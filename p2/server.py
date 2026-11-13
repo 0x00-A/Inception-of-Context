@@ -214,6 +214,14 @@ def create_app(target, db, indexer=None, watch=True):
         rows = indexed_chunks(app.state.indexer)
         return {"total": len(rows), "offset": offset, "items": rows[offset:offset + limit]}
 
+    @app.post("/reindex")
+    def reindex():
+        try:
+            app.state.indexer.sync_tree()
+            return {"status": "success", "message": "Reindexing completed successfully"}
+        except Exception as error:
+            return {"status": "error", "message": f"Reindexing failed: {error}"}
+
     @app.post("/context")
     def context(body: Question):
         return {"chunks": retrieve(app.state.indexer, body.question, body.k)}

@@ -82,3 +82,28 @@ class APITests(unittest.TestCase):
         self.assertIn('patched', self.rows('app.py')['documents'][0])
         self.assertEqual(self.client.post('/patch', json={
             'intent': 'escape', 'path': '../outside.py'}).status_code, 400)
+
+    def test_reindex_endpoint(self):
+        # Without watcher running, modify app.py, add extra.py, and remove users.py on disk
+        self.write("app.py", "def hello():\n    return 'reindexed'\n")
+        self.write("extra.py", "def extra():\n    return 42\n")
+        (self.target / "users.py").unlink()
+
+        result = self.client.post("/reindex")
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json(), {
+            "status": "success",
+            "message": "Reindexing completed successfully"
+        })
+
+        # Verify updated, added, and deleted chunks
+        self.assertIn("reindexed", self.rows("app.py")["documents"][0])
+        self.assertEqual(len(self.rows("extra.py")["ids"]), 1)
+        self.assertEqual(len(self.rows("users.py")["ids"]), 0)
+
+        # Test error handling when sync_tree fails
+        with patch.object(self.indexer, "sync_tree", side_effect=RuntimeError("Disk error")):
+            error_result = self.client.post("/reindex")
+            self.assertEqual(error_result.status_code, 200)
+            self.assertEqual(error_result.json()["status"], "error")
+            self.assertIn("Disk error", error_result.json()["message"])
