@@ -1,4 +1,7 @@
-.PHONY: up down logs ps restart fresh model test smoke
+.PHONY: start up down logs ps restart fresh model test smoke
+
+# Default: start the app and ensure the local LLM is available.
+start: up model
 
 up:
 	docker compose up -d --build indexer
@@ -17,9 +20,9 @@ restart: down up
 # Restarts containers but deliberately keeps .chroma and ollama-models.
 fresh: down up
 
-# Safe to rerun: Ollama reuses the named ollama-models volume.
+# Pull only on the first run; later starts reuse the ollama-models volume.
 model:
-	docker compose exec ollama ollama pull qwen2.5:3b
+	docker compose exec -T ollama ollama show qwen2.5:3b || docker compose exec -T ollama ollama pull qwen2.5:3b
 
 # Tests use temporary Chroma databases; no model download or project edits occur.
 test:

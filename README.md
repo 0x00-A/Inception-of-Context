@@ -10,12 +10,12 @@ and rolls back local changes. See [the Part 3 walkthrough](p3/WALKTHROUGH.md).
 Start Docker, then run from this repository:
 
 ```bash
-make up
+make       # Starts the app and downloads the Ollama model if missing.
 # Or restart containers without deleting local Chroma or Ollama model data:
 make fresh
 # Or, without Make:
 docker compose up -d --build indexer
-# First run only: download the local language model.
+# First run only when using Docker Compose directly:
 docker compose exec ollama ollama pull qwen2.5:3b
 ```
 

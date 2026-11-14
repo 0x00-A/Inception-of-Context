@@ -7,8 +7,7 @@ model is needed.
 ## Run it
 
 ```bash
-docker compose up -d --build
-docker compose exec ollama ollama pull qwen2.5:3b
+make
 ```
 
 Open http://localhost:8000, select **Patch Loop**, enter an intent, and leave

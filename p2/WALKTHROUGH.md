@@ -9,13 +9,12 @@ see [the Part 3 walkthrough](../p3/WALKTHROUGH.md) for editing and rollback.
 From the repository root, with Docker running:
 
 ```bash
-docker compose up -d --build
-docker compose exec ollama ollama pull qwen2.5:3b
+make
 ```
 
-The second command downloads the model once into a Docker volume. After it
-finishes, open http://localhost:8000. Subsequent starts only need `make up` or
-`docker compose up -d`. Stop with `make down` or `docker compose down`.
+The command starts the app and downloads the model into a Docker volume if it
+is missing. After it finishes, open http://localhost:8000. Subsequent `make`
+starts reuse that volume. Stop with `make down` or `docker compose down`.
 Do not add `-v` to `down` unless you intend to remove the downloaded model volume.
 
 The API can start before the LLM download finishes. Overview, retrieval, and
