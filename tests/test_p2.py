@@ -33,7 +33,7 @@ class APITests(unittest.TestCase):
         self.assertEqual(len(page['items']), 2)
         result = self.client.post('/context', json={'question': 'hello', 'k': 2}).json()['chunks']
         self.assertEqual(len(result), 2)
-        self.assertGreaterEqual(result[0]['similarity'], result[1]['similarity'])
+        self.assertGreaterEqual(result[0]['rank_score'], result[1]['rank_score'])
         for body in [{'question': '   '}, {'question': 'hello', 'k': 0}, {'question': 'x', 'k': 11}]:
             self.assertEqual(self.client.post('/ask', json=body).status_code, 422)
         self.assertIn('Patch Loop', self.client.get('/').text)
@@ -52,6 +52,15 @@ class APITests(unittest.TestCase):
             self.indexer.sync_file(self.target / 'app.py')
             result = self.client.post('/ask', json={'question': 'Does hello exist?'}).json()
             self.assertIn('No indexed definition', result['answer'])
+
+    def test_keyword_search_finds_identifier_missing_from_vector_candidates(self):
+        self.write('specific.py', 'def uncommon_identifier_712():\n    return 712\n')
+        self.indexer.sync_file(self.target / 'specific.py')
+        with patch.object(self.indexer.collection, 'query', return_value={
+            'ids': [['app.py::function::hello::1']], 'distances': [[0.2]]}):
+            chunks = self.client.post('/context', json={
+                'question': 'uncommon_identifier_712', 'k': 2}).json()['chunks']
+        self.assertIn('specific.py', [chunk['file_path'] for chunk in chunks])
 
     def test_rag_and_unavailable_model(self):
         with patch('p2.server.generate', return_value='The function returns hello (app.py:1-2).') as generate:

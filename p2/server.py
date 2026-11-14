@@ -12,6 +12,7 @@ from urllib.request import Request as URLRequest, urlopen
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field, ConfigDict
+from rank_bm25 import BM25Okapi
 import uvicorn
 from watchdog.observers.polling import PollingObserver
 
@@ -49,21 +50,38 @@ def indexed_chunks(indexer):
 
 
 def retrieve(indexer, question, k):
+    """Combine semantic and keyword ranks over the current indexed chunks."""
     with indexer.lock:
-        count = indexer.collection.count()
-        if not count:
+        chunks = indexed_chunks(indexer)
+        if not chunks:
             return []
-        rows = indexer.collection.query(query_texts=[question], n_results=min(k, count),
+        rows = indexer.collection.query(query_texts=[question],
+                                        n_results=min(len(chunks), max(10, 3 * k)),
                                         include=["documents", "metadatas", "distances"])
-    chunks = records({key: rows[key][0] for key in ("ids", "documents", "metadatas")})
-    for chunk, distance in zip(chunks, rows["distances"][0]):
-        chunk["distance"] = distance
-        # The existing Part 1 collection uses squared L2, not cosine distance.
-        chunk["similarity"] = 1 / (1 + max(0, distance))
-    return chunks
+    by_id = {chunk["id"]: chunk for chunk in chunks}
+    ranks = {}
+    for rank, (chunk_id, distance) in enumerate(zip(rows["ids"][0], rows["distances"][0]), 1):
+        ranks[chunk_id] = 1 / (60 + rank)
+        by_id[chunk_id]["distance"] = distance
+
+    tokens = lambda text: re.findall(r"[a-z0-9]+", text.lower())
+    corpus = [tokens(f"{chunk['file_path']} {chunk['name']} {chunk['code']}") for chunk in chunks]
+    keyword_scores = BM25Okapi(corpus).get_scores(tokens(question))
+    keyword_order = sorted(range(len(chunks)), key=lambda i: -keyword_scores[i])
+    for rank, i in enumerate((i for i in keyword_order if keyword_scores[i] > 0), 1):
+        if rank > max(10, 3 * k):
+            break
+        chunk_id = chunks[i]["id"]
+        ranks[chunk_id] = ranks.get(chunk_id, 0) + 1 / (60 + rank)
+
+    result = sorted((by_id[chunk_id] for chunk_id in ranks),
+                    key=lambda chunk: (-ranks[chunk["id"]], chunk["id"]))[:k]
+    for chunk in result:
+        chunk["rank_score"] = ranks[chunk["id"]]
+    return result
 
 
-def exact_answer(question, chunks):
+def symbol_answer(question, chunks):
     """Resolve symbol existence/listing from the entire index, not top-k."""
     functions = [c for c in chunks if c["kind"] in {"function", "method"}]
     file_match = re.search(r"[\w./-]+\.py\b", question)
@@ -71,11 +89,7 @@ def exact_answer(question, chunks):
         path = file_match.group()
         functions = [c for c in functions if c["file_path"] == path or
                      ("/" not in path and Path(c["file_path"]).name == path)]
-    listing = re.search(r"\b(list|show|what|which)\b", question, re.I) and re.search(
-        r"\b(functions|methods|symbols)\b", question, re.I)
-    existence = re.search(r"\b(exist|exists|defined)\b|\bis there\b|\bdo we have\b", question, re.I)
-    if not listing and not existence:
-        return None
+    listing = re.search(r"\b(list|show|what|which)\b.*\b(functions|methods|symbols)\b", question, re.I)
     if listing:
         matches = functions
         prefix = "Indexed functions and methods:" if matches else "No indexed functions or methods found."
@@ -84,10 +98,7 @@ def exact_answer(question, chunks):
         if not match:
             match = re.search(r"\b(?:does|is)\s+[`'\"]?([A-Za-z_]\w*(?:\.\w+)*)[`'\"]?\s+(?:exist|defined)", question, re.I)
         if not match:
-            if not re.search(r"\b(function|method)\b", question, re.I):
-                return None  # "Is there duplicate-name protection?" is a RAG question.
-            return {"answer": "Please name the symbol, for example: Is there a function called hello?",
-                    "chunks": [], "mode": "index"}
+            return None
         name = match.group(1)
         matches = [c for c in functions if c["name"] == name or c["name"].rsplit(".", 1)[-1] == name]
         prefix = f"Yes. Indexed definitions of {name}:" if matches else f"No indexed definition of {name} was found."
@@ -221,7 +232,7 @@ def create_app(target, db, indexer=None, watch=True):
     @app.post("/ask")
     def ask(body: Question):
         current = app.state.indexer
-        answer = exact_answer(body.question, indexed_chunks(current))
+        answer = symbol_answer(body.question, indexed_chunks(current))
         if answer is not None:
             return answer
         chunks = retrieve(current, body.question, body.k)

@@ -50,7 +50,7 @@
     <p id="result-state" role="status" aria-live="polite"></p>
   </section>
   <section id="answer-panel" hidden><h2>Answer</h2><div id="answer"></div></section>
-  <section><h2>Source chunks</h2><p>Retrieval scores rank matches; they are not confidence percentages.</p><div id="results">Submit a question to see code and source locations.</div></section>
+  <section><h2>Source chunks</h2><p>Combined vector and keyword rank scores are not confidence percentages.</p><div id="results">Submit a question to see code and source locations.</div></section>
 </div>
 <div id="patch-panel" hidden>
   <section><h2>Patch Loop</h2>
@@ -85,7 +85,7 @@
       const details = document.createElement('details');
       details.open = i === 0;
       const title = document.createElement('summary');
-      const score = chunk.similarity === undefined ? '' : ` · score ${chunk.similarity.toFixed(3)}`;
+      const score = chunk.rank_score === undefined ? '' : ` · rank ${chunk.rank_score.toFixed(3)}`;
       title.textContent = `${i + 1}. ${chunk.file_path}:${chunk.start_line}-${chunk.end_line} · ${chunk.name}${score}`;
       const code = document.createElement('pre');
       code.textContent = chunk.code;

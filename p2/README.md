@@ -4,4 +4,5 @@
 FastAPI API. `dashboard.html` provides Overview and Ask & Retrieve views.
 
 Read [WALKTHROUGH.md](WALKTHROUGH.md) for setup, examples, and code explanations.
-BM25 is not implemented in this minimal baseline.
+Retrieval combines Chroma vector ranks with BM25 keyword ranks. Symbol existence
+and listing questions still use all indexed definitions for complete answers.

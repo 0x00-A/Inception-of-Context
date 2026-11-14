@@ -21,7 +21,8 @@ docker compose exec ollama ollama pull qwen2.5:3b
 
 Open **http://localhost:8000** for total chunks, target path, embedding model,
 configured LLM, per-file counts, and live activity. The Ask & Retrieve tab searches
-the index or asks the local model to explain retrieved code.
+the index with MiniLM vectors and BM25 keywords, or asks the local model to
+explain retrieved code.
 The Patch Loop tab generates a small JSON patch, validates it, and restores the
 target if validation never succeeds. The Overview refreshes every second. Edit
 files in `target_app/` to see updates.

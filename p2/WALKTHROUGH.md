@@ -39,8 +39,8 @@ check: a successful general Ask request verifies that the model actually runs.
 ### Ask & Retrieve
 
 Enter `How are duplicate user names handled?`, choose `k = 3`, and press **Retrieve**.
-You should see ranked code chunks, their paths and line numbers, and similarity
-scores. Expand a chunk to read the source. Retrieval does not use the LLM.
+You should see ranked code chunks, their paths and line numbers, and combined
+rank scores. Expand a chunk to read the source. Retrieval does not use the LLM.
 
 Press **Ask** with the same question. This time the server retrieves code and
 asks the local model to explain it. The answer should describe `Users.add`, which
@@ -96,18 +96,16 @@ simple; it is not designed to load a huge repository into memory.
 
 ### retrieve: find related code
 
-1. Check whether the collection contains anything.
-2. Pass the question to `collection.query(query_texts=[question])`.
-3. Chroma uses the same MiniLM embedding function as indexing.
-4. Ask for at most `k` results, capped by the collection size.
-5. Return code, metadata, distance, and a score.
+1. Ask Chroma for nearby MiniLM vectors and read the small current chunk collection.
+2. Score the chunks' paths, names, and code with BM25 keyword search.
+3. Add reciprocal rank contributions from both lists and return the top `k`.
 
-The existing Part 1 collection uses squared L2 distance: smaller means closer.
-We display `similarity = 1 / (1 + distance)` so larger scores mean closer matches.
-This is **not cosine similarity or a probability that an answer is correct**.
-We keep the existing collection and embeddings; no database reset is required.
+The displayed `rank_score` is a combined ranking value, not a confidence
+percentage. Chroma's raw L2 `distance` is also returned for vector matches.
+BM25 is built from the current collection on each request, so file changes need
+no separate keyword index to maintain. This suits our small demo project.
 
-### exact_answer: use facts before asking a model
+### symbol_answer: use facts before asking a model
 
 For common English existence/listing questions, this function searches all
 function/method metadata. It matches a qualified name such as `Users.add` or a
@@ -216,7 +214,6 @@ and ask again. No server restart should be needed.
 
 ## 7. What is deliberately left out
 
-- BM25 reranking: suggested by the subject, not required for this baseline.
 - A frontend framework, ORM, RAG framework, and separate Chroma server.
 - Large-project optimizations and guaranteed truthfulness for general LLM prose.
 
