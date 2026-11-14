@@ -1,6 +1,41 @@
-"""Split Python by definitions; keep other text files as one block."""
+"""Split Python by definitions and other text into bounded chunks using regex."""
 import ast
 from pathlib import Path
+import re
+
+
+def chunk_generic(path, source, max_chars=3000):
+    """Use simple format boundaries, then cap the size of each section."""
+    if max_chars <= 0:
+        raise ValueError("max_chars must be positive")
+
+    suffix = Path(path).suffix.lower()
+    if suffix in {".yaml", ".yml"}:
+        # Top-level keys keep their indented settings together.
+        boundary = r"^(?:[\w.-]+|'[^'\r\n]+'|\"[^\"\r\n]+\")[ \t]*:"
+    elif suffix in {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"}:
+        # Unindented declarations are a useful approximation of top-level code.
+        boundary = r"^(?:export[ \t]+(?:default[ \t]+)?)?(?:async[ \t]+)?(?:function|class|const|let|var|interface|type|enum)\b"
+    elif suffix in {".md", ".markdown"}:
+        boundary = r"^#{1,6}[ \t]+"
+    else:
+        # Unknown formats: start a new section after a blank line.
+        boundary = r"(?<=\n)[ \t]*\r?\n"
+
+    chunks = []
+    line = 1
+    # A lookahead preserves the key, declaration or heading in the next section.
+    for text in re.split(r"(?=" + boundary + r")", source, flags=re.MULTILINE):
+        for start in range(0, len(text), max_chars):
+            piece = text[start:start + max_chars]
+            newlines = piece.count("\n")
+            if piece.strip():
+                chunks.append({"kind": "text", "name": "file",
+                               "start_line": line,
+                               "end_line": line + newlines - int(piece.endswith("\n")),
+                               "text": piece})
+            line += newlines
+    return chunks
 
 
 def chunk_file(path, source):
@@ -14,8 +49,7 @@ def chunk_file(path, source):
                            "end_line": end, "text": text})
 
     if Path(path).suffix.lower() != ".py":
-        add("text", "file", 1, len(lines))
-        return chunks
+        return chunk_generic(path, source)
     try:
         tree = ast.parse(source)
     except SyntaxError:
