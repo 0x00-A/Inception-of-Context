@@ -34,6 +34,7 @@ class PatchRequest(BaseModel):
     intent: str = Field(min_length=1, max_length=2000)
     k: int = Field(default=3, ge=1, le=10)
     path: str | None = Field(default=None, max_length=400)
+    commit: bool = Field(default=False)
 
 
 def records(rows):
@@ -247,7 +248,7 @@ def create_app(target, db, indexer=None, watch=True):
             raise HTTPException(404, "The index is empty; choose an existing target file first.")
         try:
             result = run_patch_loop(body.intent, current.target, selected, generate_patch,
-                                    patch_context(chunks))
+                                    patch_context(chunks), commit=body.commit)
         except PatchError as error:
             raise HTTPException(400, str(error)) from error
         result["target_file"] = selected

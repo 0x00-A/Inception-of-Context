@@ -119,7 +119,10 @@ def validate_patch(data: object, root: Path) -> tuple[dict, list[Change]]:
 
         changes.append(Change(path, relative, op, content))
         public_files.append({"path": relative, "op": op, "content": content})
-    return {"summary": data["summary"], "files": public_files}, changes
+    validated = {"summary": data["summary"], "files": public_files}
+    if isinstance(data.get("commit_message"), str) and data["commit_message"].strip():
+        validated["commit_message"] = data["commit_message"].strip()
+    return validated, changes
 
 
 def snapshot(changes: list[Change]) -> tuple[dict[Path, Snapshot], set[Path]]:
@@ -221,10 +224,18 @@ def validate(root: Path, changes: list[Change]) -> tuple[bool, str]:
     return completed.returncode == 0, output or "Validation succeeded."
 
 
-def prompt_for(intent: str, target: str, source: str, context: str, feedback: str) -> str:
+def prompt_for(intent: str, target: str, source: str, context: str, feedback: str,
+               commit: bool = False) -> str:
     """Keep the model instruction small and require complete replacement content."""
+    shape = (
+        f'{{"summary":"short description","commit_message":"concise git commit message",'
+        f'"files":[{{"path":"{target}","op":"modify","content":"complete file text"}}]}}'
+        if commit else
+        f'{{"summary":"short description","files":[{{"path":"{target}","op":"modify","content":"complete file text"}}]}}'
+    )
+    commit_rule = '- Include a concise, descriptive "commit_message" explaining the change.\n' if commit else ""
     prompt = f"""Return only JSON with this exact shape:
-{{"summary":"short description","files":[{{"path":"{target}","op":"modify","content":"complete file text"}}]}}
+{shape}
 
 The allowed operations are create, modify, and delete. Paths must be relative.
 Do not include retrieval labels such as --- File: in generated file content.
@@ -236,7 +247,7 @@ IMPORTANT RULES FOR FILE CONTENT:
 - The content must be valid code that can be written directly to the target file.
 - Return the complete updated file, preserving existing functionality.
 - Ensure the final response is valid JSON with properly escaped newlines and quotes.
-
+{commit_rule}
 USER INTENT:
 {intent}
 
@@ -250,7 +261,44 @@ CURRENT TARGET ({target}):
     return prompt
 
 
-def run_patch_loop(intent: str, root: Path, target_file: str, generate, context: str = "") -> dict:
+def git_commit(root: Path, files: list[str], message: str) -> dict:
+    """Stage and commit only touched files. If it fails, report without raising."""
+    if not files:
+        return {"committed": False, "error": "No files to commit."}
+    try:
+        probe = subprocess.run(["git", "rev-parse", "--is-inside-work-tree"],
+                               cwd=root, capture_output=True, text=True, check=False)
+        if probe.returncode != 0:
+            return {"committed": False, "error": "Not a git repository."}
+
+        add = subprocess.run(["git", "add", "-A", "--", *files],
+                             cwd=root, capture_output=True, text=True, check=False)
+        if add.returncode != 0:
+            return {"committed": False, "error": (add.stdout + add.stderr).strip()}
+
+        git_cmd = ["git"]
+        name_check = subprocess.run(["git", "config", "user.name"], cwd=root,
+                                    capture_output=True, text=True, check=False)
+        if not name_check.stdout.strip():
+            git_cmd.extend(["-c", "user.name=IoC Assistant", "-c", "user.email=ioc@local"])
+
+        commit = subprocess.run(
+            [*git_cmd, "commit", "-m", message, "--", *files],
+            cwd=root, capture_output=True, text=True, check=False
+        )
+        if commit.returncode != 0:
+            return {"committed": False, "error": (commit.stdout + commit.stderr).strip()}
+
+        rev = subprocess.run(["git", "rev-parse", "--short", "HEAD"],
+                             cwd=root, capture_output=True, text=True, check=False)
+        short_hash = rev.stdout.strip() if rev.returncode == 0 else ""
+        return {"committed": True, "hash": short_hash, "message": message}
+    except Exception as error:
+        return {"committed": False, "error": str(error)}
+
+
+def run_patch_loop(intent: str, root: Path, target_file: str, generate, context: str = "",
+                   commit: bool = False) -> dict:
     """Run at most three attempts; each failed attempt is restored before retrying."""
     root = root.resolve()
     if not root.is_dir():
@@ -265,7 +313,7 @@ def run_patch_loop(intent: str, root: Path, target_file: str, generate, context:
             source = selected.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError, PatchError) as error:
             raise PatchError(f"Cannot read target file: {error}") from error
-        raw = generate(prompt_for(intent, selected_relative, source, context, feedback))
+        raw = generate(prompt_for(intent, selected_relative, source, context, feedback, commit=commit))
         record = {"attempt": number}
         try:
             patch, changes = validate_patch(json.loads(raw), root)
@@ -285,8 +333,13 @@ def run_patch_loop(intent: str, root: Path, target_file: str, generate, context:
             record["validation"] = {"passed": passed, "output": output}
             if passed:
                 attempts.append(record)
-                return {"status": "success", "attempts": attempts, "patch": patch,
-                        "changed_files": [change.relative for change in changes]}
+                changed = [change.relative for change in changes]
+                result = {"status": "success", "attempts": attempts, "patch": patch,
+                          "changed_files": changed}
+                if commit:
+                    commit_msg = patch.get("commit_message") or patch.get("summary") or intent
+                    result["commit"] = git_commit(root, changed, commit_msg)
+                return result
             feedback = f"Validation failed:\n{output}"
         except Exception as error:
             feedback = f"Apply failed: {error}"

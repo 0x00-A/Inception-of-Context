@@ -71,6 +71,66 @@ class PatchLoopTests(unittest.TestCase):
         self.assertFalse((self.root / "new.py").exists())
         self.assertFalse((self.root / "app.py.ioc.tmp").exists())
 
+    def test_prompt_for_commit_flag(self):
+        from p3.loop import prompt_for
+        without_commit = prompt_for("add health", "app.py", "original", "", "")
+        self.assertNotIn("commit_message", without_commit)
+
+        with_commit = prompt_for("add health", "app.py", "original", "", "", commit=True)
+        self.assertIn('"commit_message":"concise git commit message"', with_commit)
+        self.assertIn('Include a concise, descriptive "commit_message"', with_commit)
+
+    def test_validate_patch_preserves_commit_message(self):
+        patch_data = {
+            "summary": "add feature",
+            "commit_message": "feat: add feature",
+            "files": [{"path": "app.py", "op": "modify", "content": self.original}]
+        }
+        validated, _ = validate_patch(patch_data, self.root)
+        self.assertEqual(validated.get("commit_message"), "feat: add feature")
+
+    def test_git_commit_on_successful_patch(self):
+        import subprocess
+        # Initialize git repo in self.root
+        subprocess.run(["git", "init"], cwd=self.root, capture_output=True, check=True)
+        subprocess.run(["git", "config", "user.name", "Test User"], cwd=self.root, capture_output=True, check=True)
+        subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=self.root, capture_output=True, check=True)
+        # Commit original state
+        subprocess.run(["git", "add", "app.py", "ioc.config.yml"], cwd=self.root, capture_output=True, check=True)
+        subprocess.run(["git", "commit", "-m", "initial"], cwd=self.root, capture_output=True, check=True)
+
+        # Create an unrelated untracked file to verify only touched files are staged/committed
+        (self.root / "unrelated.txt").write_text("untracked", encoding="utf-8")
+
+        patch_data = {
+            "summary": "update hello",
+            "commit_message": "feat: update hello greeting",
+            "files": [{"path": "app.py", "op": "modify", "content": "def hello():\n    return 'committed'\n"}]
+        }
+        result = run_patch_loop("update greeting", self.root, "app.py", lambda _: json.dumps(patch_data), commit=True)
+        self.assertEqual(result["status"], "success")
+        self.assertIn("commit", result)
+        self.assertTrue(result["commit"]["committed"])
+        self.assertEqual(result["commit"]["message"], "feat: update hello greeting")
+        self.assertTrue(result["commit"]["hash"])
+
+        # Check that unrelated.txt is still untracked
+        status = subprocess.run(["git", "status", "--porcelain"], cwd=self.root, capture_output=True, text=True, check=True)
+        self.assertIn("?? unrelated.txt", status.stdout)
+
+    def test_git_commit_failure_handled_gracefully(self):
+        # self.root is not a git repo
+        patch_data = {
+            "summary": "update hello",
+            "commit_message": "feat: update hello greeting",
+            "files": [{"path": "app.py", "op": "modify", "content": "def hello():\n    return 'committed'\n"}]
+        }
+        result = run_patch_loop("update greeting", self.root, "app.py", lambda _: json.dumps(patch_data), commit=True)
+        self.assertEqual(result["status"], "success")
+        self.assertIn("commit", result)
+        self.assertFalse(result["commit"]["committed"])
+        self.assertIn("Not a git repository", result["commit"]["error"])
+
 
 if __name__ == "__main__":
     unittest.main()

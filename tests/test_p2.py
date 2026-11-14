@@ -83,6 +83,27 @@ class APITests(unittest.TestCase):
         self.assertEqual(self.client.post('/patch', json={
             'intent': 'escape', 'path': '../outside.py'}).status_code, 400)
 
+    def test_patch_endpoint_with_commit(self):
+        response = json.dumps({
+            "summary": "Update greeting",
+            "commit_message": "feat: update greeting",
+            "files": [{
+                "path": "app.py", "op": "modify",
+                "content": "def hello():\n    return 'committed'\n"
+            }]
+        })
+        with patch('p2.server.generate_patch', return_value=response):
+            result = self.client.post('/patch', json={
+                "intent": "change hello", "path": "app.py", "commit": True
+            })
+        self.assertEqual(result.status_code, 200)
+        data = result.json()
+        self.assertEqual(data['status'], 'success')
+        self.assertIn('commit', data)
+        # Target in this test is self.target which is not a git repo, so committed is False
+        self.assertFalse(data['commit']['committed'])
+        self.assertIn('Not a git repository', data['commit']['error'])
+
     def test_reindex_endpoint(self):
         # Without watcher running, modify app.py, add extra.py, and remove users.py on disk
         self.write("app.py", "def hello():\n    return 'reindexed'\n")

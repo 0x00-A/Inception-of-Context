@@ -120,6 +120,7 @@
   };
   document.getElementById('patch-form').onsubmit = async event => {
     event.preventDefault();
+    const shouldCommit = confirm('Would you like to commit your changes if the patch is correct?');
     const button = event.target.querySelector('button');
     button.disabled = true;
     set('patch-state', 'Running up to three local attempts…');
@@ -127,15 +128,26 @@
     try {
       const path = document.getElementById('patch-path').value.trim();
       const body = {intent: document.getElementById('patch-intent').value,
-        k: Number(document.getElementById('patch-k').value)};
+        k: Number(document.getElementById('patch-k').value),
+        commit: shouldCommit};
       if (path) body.path = path;
       const response = await fetch('/patch', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
       const data = await response.json();
       if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Patch loop failed.');
-      set('patch-state', data.status === 'success' ? 'Validated and kept.' : 'Not validated; the project was restored.');
+      if (data.status === 'success') {
+        if (data.commit?.committed) {
+          set('patch-state', `Validated and committed (${data.commit.hash}): ${data.commit.message}`);
+        } else if (data.commit && !data.commit.committed) {
+          set('patch-state', `Validated and kept (commit failed: ${data.commit.error}).`);
+        } else {
+          set('patch-state', 'Validated and kept.');
+        }
+        refresh();
+      } else {
+        set('patch-state', 'Not validated; the project was restored.');
+      }
       set('patch-history', JSON.stringify(data.attempts, null, 2));
       set('patch-result', JSON.stringify(data.patch || data, null, 2));
-      if (data.status === 'success') refresh();
     } catch (error) { set('patch-state', error.message); }
     finally { button.disabled = false; }
   };
