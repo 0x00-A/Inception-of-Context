@@ -31,7 +31,12 @@
 <header><div><h1>IoC / Code assistant</h1><p>Search and understand your local project</p></div><span id="connection">Connecting…</span></header>
 <nav aria-label="Views"><button id="overview-tab" aria-selected="true">Overview</button><button id="ask-tab" aria-selected="false">Ask &amp; Retrieve</button><button id="patch-tab" aria-selected="false">Patch Loop</button></nav>
 <div id="overview-panel">
-<section aria-label="Index status"><strong id="count">—</strong> indexed chunks
+<section aria-label="Index status">
+  <div style="display: flex; justify-content: space-between; align-items: center;">
+    <div><strong id="count">—</strong> indexed chunks</div>
+    <button id="reindex-btn" type="button">Reindex Now</button>
+  </div>
+  <p id="reindex-state" role="status" aria-live="polite" style="margin: 6px 0 0; color: #506575;"></p>
   <dl><dt>Target</dt><dd id="target">—</dd><dt>Embedding model</dt><dd id="embedding">—</dd>
   <dt>LLM model</dt><dd id="llm">—</dd></dl>
 </section>
@@ -115,6 +120,7 @@
   };
   document.getElementById('patch-form').onsubmit = async event => {
     event.preventDefault();
+    const shouldCommit = confirm('Would you like to commit your changes if the patch is correct?');
     const button = event.target.querySelector('button');
     button.disabled = true;
     set('patch-state', 'Running up to three local attempts…');
@@ -122,20 +128,50 @@
     try {
       const path = document.getElementById('patch-path').value.trim();
       const body = {intent: document.getElementById('patch-intent').value,
-        k: Number(document.getElementById('patch-k').value)};
+        k: Number(document.getElementById('patch-k').value),
+        commit: shouldCommit};
       if (path) body.path = path;
       const response = await fetch('/patch', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
       const data = await response.json();
       if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Patch loop failed.');
-      set('patch-state', data.status === 'success' ? 'Validated and kept.' : 'Not validated; the project was restored.');
+      if (data.status === 'success') {
+        if (data.commit?.committed) {
+          set('patch-state', `Validated and committed (${data.commit.hash}): ${data.commit.message}`);
+        } else if (data.commit && !data.commit.committed) {
+          set('patch-state', `Validated and kept (commit failed: ${data.commit.error}).`);
+        } else {
+          set('patch-state', 'Validated and kept.');
+        }
+        refresh();
+      } else {
+        set('patch-state', 'Not validated; the project was restored.');
+      }
       set('patch-history', JSON.stringify(data.attempts, null, 2));
       set('patch-result', JSON.stringify(data.patch || data, null, 2));
-      if (data.status === 'success') refresh();
     } catch (error) { set('patch-state', error.message); }
     finally { button.disabled = false; }
   };
   const activity = new EventSource('/events');
   activity.onmessage = event => set('events', JSON.parse(event.data).join('\n') || 'No changes yet.');
+
+  const reindexBtn = document.getElementById('reindex-btn');
+  if (reindexBtn) {
+    reindexBtn.onclick = async () => {
+      reindexBtn.disabled = true;
+      set('reindex-state', 'Reindexing codebase…');
+      try {
+        const response = await fetch('/reindex', { method: 'POST' });
+        const data = await response.json();
+        set('reindex-state', data.message || (data.status === 'success' ? 'Reindexing completed.' : 'Reindexing failed.'));
+      } catch (err) {
+        set('reindex-state', 'Error: ' + err.message);
+      } finally {
+        reindexBtn.disabled = false;
+        setTimeout(() => set('reindex-state', ''), 5000);
+      }
+    };
+  }
+
   async function refresh() {
     try {
       const response = await fetch('/status');
