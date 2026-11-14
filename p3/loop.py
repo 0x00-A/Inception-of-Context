@@ -247,6 +247,11 @@ IMPORTANT RULES FOR FILE CONTENT:
 - The content must be valid code that can be written directly to the target file.
 - Return the complete updated file, preserving existing functionality.
 - Ensure the final response is valid JSON with properly escaped newlines and quotes.
+- Respect the indentation style of the target language and existing file.
+- If the existing code uses spaces, use spaces. If it uses tabs, use tabs.
+- Preserve the existing indentation width (e.g., 2 or 4 spaces).
+- Never mix tabs and spaces for indentation.
+- Ensure all generated code follows the language's indentation rules.
 {commit_rule}
 USER INTENT:
 {intent}
